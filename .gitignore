@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+*.tmp
+.DS_Store
+
+# The dashboard's files. The repo is public, so applications stay out of it.
+applications.json
+labels.json

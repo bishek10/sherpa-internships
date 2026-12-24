@@ -1,0 +1,52 @@
+name: Daily internship email
+
+on:
+  # Off in this copy. Add your secrets, then uncomment to run it daily.
+  # schedule:
+  #   # Hourly, 4:23 am-12:23 pm EST (an hour later in EDT). GitHub often starts
+  #   # runs hours late or skips them. The first to finish sends the day's email
+  #   # and the rest exit.
+  #   - cron: "23 9-17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write # to save the JSON files
+
+concurrency:
+  group: sherpa
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The newest commit, not the one from when this run was queued. A
+          # run that waited for an earlier one must see what that run saved.
+          ref: ${{ github.ref_name }}
+
+      - name: Test
+        run: python3 -m unittest
+
+      - name: Send new listings
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+        run: python3 sherpa.py ${{ github.event_name == 'schedule' && '--scheduled' || '' }}
+
+      - name: Save progress
+        run: |
+          for file in seen.json dropped.json state.json; do
+            if [ -f "$file" ]; then git add "$file"; fi
+          done
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update seen listings"
+          for attempt in 1 2 3; do
+            if git pull --rebase && git push; then exit 0; fi
+            sleep 10
+          done
+          exit 1

@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sherpa</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#fff, #16181b);
+    --soft: light-dark(#f4f5f6, #202327);
+    --line: light-dark(#dfe2e5, #34383d);
+    --text: light-dark(#1b1e21, #e8eaec);
+    --muted: light-dark(#5d656d, #9ba3ab);
+    --accent: light-dark(#1259a8, #82b7f0);
+    --good: light-dark(#17663a, #7ccf9c);
+    --warn: light-dark(#85540a, #e6b566);
+    --bad: light-dark(#a32a2a, #f09a9a);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 1280px; padding: 24px; background: var(--bg);
+         color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+  header, .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  h1 { font-size: 22px; margin: 0; }
+  #progress { color: var(--muted); margin-right: auto; }
+  .filters { margin: 18px 0 12px; }
+  button, input, select { font: inherit; color: inherit; background: var(--bg);
+         border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button:hover { background: var(--soft); }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .primary:hover { background: var(--accent); filter: brightness(1.1); }
+  #search { flex: 1 1 220px; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  #tabs button[aria-pressed=true] { border-color: var(--accent); color: var(--accent);
+         box-shadow: inset 0 0 0 1px var(--accent); }
+  #error { color: var(--bad); margin: 12px 0 0; }
+  #count { color: var(--muted); margin: 0 0 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 600; font-size: 13px; color: var(--muted); }
+  th, td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line);
+           vertical-align: top; overflow-wrap: anywhere; }
+  td:nth-child(3), td:nth-child(5), td:nth-child(6) { white-space: nowrap; }
+  .company { font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .f1 { max-width: 330px; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  a { color: var(--accent); }
+  #empty { padding: 40px 0; text-align: center; color: var(--muted); }
+  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--bg);
+           color: inherit; width: min(460px, 92vw); padding: 22px; }
+  dialog::backdrop { background: #0008; }
+  dialog h2 { margin: 0 0 14px; font-size: 18px; }
+  dialog label { display: block; margin-bottom: 12px; font-size: 13px; }
+  dialog input, dialog select { display: block; width: 100%; margin-top: 4px; font-size: 15px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  @media (max-width: 760px) {
+    body { padding: 16px; }
+    thead { display: none; }
+    tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    td { display: block; border: 0; padding: 2px 0; }
+    .f1 { max-width: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sherpa</h1>
+  <span id="progress" role="status">Loading…</span>
+  <button id="refresh">Refresh</button>
+  <button id="open-add" class="primary">Add application</button>
+</header>
+<p id="error" role="alert" hidden></p>
+<div class="filters">
+  <div id="tabs" role="group" aria-label="Status"></div>
+  <select id="f1" aria-label="F-1 label"></select>
+  <input id="search" type="search" placeholder="Search company, role or location"
+         aria-label="Search">
+</div>
+<p id="count"></p>
+<table>
+  <thead><tr><th>Company and role</th><th>Location</th><th>Posted</th><th>F-1</th>
+    <th>Status</th><th>Link</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<div id="empty" hidden></div>
+
+<dialog id="add" aria-labelledby="add-title">
+  <form id="add-form">
+    <h2 id="add-title">Add application</h2>
+    <label>Company <input name="company" required></label>
+    <label>Role <input name="title" required></label>
+    <label>Location <input name="location"></label>
+    <label>Link <input name="url" type="url" placeholder="https://"></label>
+    <label>Date posted, if you know it <input name="posted" type="date"></label>
+    <label>Status <select name="status"></select></label>
+    <label>F-1 label <select name="f1"></select></label>
+    <p id="add-error" class="bad" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" id="cancel-add">Cancel</button>
+      <button class="primary">Add</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const STATUSES = ["saved", "applied", "interviewing", "rejected", "skipped"];
+const F1 = {  // label from postings.py: [text, color]
+  "F-1 friendly": ["F-1 friendly", "good"],
+  "no sponsorship, ask about CPT": ["No sponsorship, ask about CPT", "warn"],
+  "not stated": ["Not stated", ""],
+  "couldn't read posting": ["Couldn't read posting", ""],
+  "not checked": ["Not checked", ""],
+  "drop": ["Closed to F-1", "bad"],
+};
+const capital = text => text[0].toUpperCase() + text.slice(1);
+let data = null, received = "", status = "all", timer = 0;
+
+// Listing text comes from outside, so it only ever goes in as text.
+function make(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function option(value, text) {
+  const node = make("option", text);
+  node.value = value;
+  return node;
+}
+
+$("f1").append(option("", "All except closed to F-1"),
+  ...Object.entries(F1).map(([value, [text]]) => option(value, text)));
+const form = $("add-form");
+form.elements.status.append(...STATUSES.map(name => option(name, capital(name))));
+form.elements.status.value = "applied";
+form.elements.f1.append(...["not checked", "F-1 friendly", "no sponsorship, ask about CPT",
+  "not stated"].map(value => option(value, F1[value][0])));
+
+// Listings closed to F-1 students stay hidden unless tracked or asked for.
+const f1Matches = row => $("f1").value
+  ? row.f1 === $("f1").value : row.f1 !== "drop" || row.status;
+function searchMatches(row) {
+  const text = `${row.company} ${row.title} ${row.location}`.toLowerCase();
+  return $("search").value.toLowerCase().split(/\s+/).every(word => text.includes(word));
+}
+const statusMatches = (row, name) => name === "all" || (row.status || "untracked") === name;
+
+function drawRow(row) {
+  const tr = document.createElement("tr");
+  const cell = (...nodes) => {
+    const td = document.createElement("td");
+    td.append(...nodes);
+    tr.append(td);
+    return td;
+  };
+  const about = [row.manual && "added by you", row.availability, ...row.notes].filter(Boolean);
+  cell(make("div", row.company, "company"), make("div", row.title),
+    ...(about.length ? [make("div", capital(about.join(", ")), "sub")] : []));
+  cell(row.location || "—");
+  cell(row.posted || "—");
+  const [label, color] = F1[row.f1] || [row.f1, ""];
+  cell(make("div", label, color),
+    ...(row.phrase ? [make("div", `“${row.phrase}”`, "sub")] : [])).className = "f1";
+
+  const select = make("select");
+  select.setAttribute("aria-label", `Status for ${row.company}, ${row.title}`);
+  if (!row.manual) select.append(option("", "Not tracked"));
+  select.append(...STATUSES.map(name => option(name, capital(name))));
+  select.value = row.status;
+  select.onchange = () => {
+    const value = select.value;
+    select.blur();
+    if (!value && row.availability
+        && !confirm("This listing isn't in Sherpa's list any more. Remove it for good?")) {
+      select.value = row.status;
+      return;
+    }
+    send("/api/status", {id: row.id, status: value}).catch(showError);
+  };
+  cell(select);
+
+  const last = cell();
+  if (/^https?:\/\//i.test(row.url)) {
+    const link = make("a", row.manual ? "Open" : "Apply");
+    link.href = row.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    last.append(link);
+  }
+  if (row.manual) {
+    const remove = make("button", "Delete");
+    remove.setAttribute("aria-label", `Delete ${row.company}, ${row.title}`);
+    remove.onclick = () => {
+      if (confirm(`Delete ${row.company}, ${row.title}?`))
+        send("/api/status", {id: row.id, status: ""}).catch(showError);
+    };
+    last.append(" ", remove);
+  }
+  return tr;
+}
+
+function draw() {
+  if (!data) return;
+  const found = data.listings.filter(row => f1Matches(row) && searchMatches(row));
+  $("tabs").replaceChildren(...["all", "untracked", ...STATUSES].map(name => {
+    const count = found.filter(row => statusMatches(row, name)).length;
+    const text = name === "untracked" ? "Not tracked" : capital(name);
+    const button = make("button", `${text} ${count}`);
+    button.setAttribute("aria-pressed", name === status);
+    button.onclick = () => {
+      status = name;
+      draw();
+      $("tabs").querySelector("[aria-pressed=true]").focus();
+    };
+    return button;
+  }));
+  const rows = found.filter(row => statusMatches(row, status));
+  $("rows").replaceChildren(...rows.map(drawRow));
+  $("count").textContent = `${rows.length} listing${rows.length === 1 ? "" : "s"}, newest first`;
+  $("empty").hidden = rows.length > 0;
+  $("empty").textContent = data.refreshing && !data.loaded
+    ? "Getting the latest listings…" : "Nothing matches these filters.";
+  $("refresh").disabled = data.refreshing;
+  $("progress").textContent = !data.refreshing ? ""
+    : data.left_to_check ? `Checking F-1 rules: ${data.left_to_check} left` : "Refreshing…";
+  $("error").hidden = !data.error;
+  $("error").textContent = data.error;
+}
+
+function showError(error) {
+  draw();  // puts back a status that wasn't saved
+  $("error").textContent = error.message;
+  $("error").hidden = false;
+}
+
+async function request(path, options) {
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new Error("Can't reach the dashboard. Is dashboard.py still running?");
+  }
+  const text = await response.text();
+  if (!response.ok) {
+    let message = "Something went wrong. Check the terminal.";
+    try { message = JSON.parse(text).error; } catch {}
+    throw new Error(message);
+  }
+  return text;
+}
+function receive(text) {
+  data = JSON.parse(text);
+  received = text;
+  draw();
+  clearTimeout(timer);
+  if (data.refreshing) timer = setTimeout(poll, 2000);
+}
+let sending = 0;
+async function send(path, body) {
+  sending++;
+  try {
+    receive(await request(path, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body),
+    }));
+  } finally {
+    sending--;
+  }
+}
+async function poll() {
+  clearTimeout(timer);
+  timer = setTimeout(poll, 2000);
+  // Redrawing would close a status menu that's open.
+  const busy = () => sending || $("rows").contains(document.activeElement);
+  if (busy()) return;
+  try {
+    const text = await request("/api/listings");
+    if (busy()) return;
+    if (text !== received) receive(text);
+    if (!data.refreshing) clearTimeout(timer);
+  } catch (error) {
+    clearTimeout(timer);
+    $("progress").textContent = "";
+    showError(error);
+  }
+}
+
+$("search").oninput = $("f1").onchange = draw;
+$("refresh").onclick = () => send("/api/refresh", {}).catch(showError);
+$("open-add").onclick = () => { $("add-error").hidden = true; $("add").showModal(); };
+$("cancel-add").onclick = () => $("add").close();
+form.onsubmit = async event => {
+  event.preventDefault();
+  const button = form.querySelector(".primary");
+  button.disabled = true;
+  try {
+    await send("/api/add", Object.fromEntries(new FormData(form)));
+    form.reset();
+    form.elements.status.value = "applied";
+    $("add").close();
+  } catch (error) {
+    $("add-error").textContent = error.message;
+    $("add-error").hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+};
+addEventListener("focus", poll);
+poll();
+</script>
+</body>
+</html>
