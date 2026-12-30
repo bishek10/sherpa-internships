@@ -20,6 +20,7 @@ PAGE = Path(__file__).resolve().parent / "dashboard.html"
 APPLICATIONS_FILE = "applications.json"  # tracked listings, by ID
 LABELS_FILE = "labels.json"  # F-1 verdicts already checked, by ID
 STATUSES = ("saved", "applied", "interviewing", "rejected", "skipped")
+NO_REPLY_DAYS = 21  # an application still "applied" after this long gets flagged
 NOT_CHECKED = "not checked"
 MANUAL_LABELS = (NOT_CHECKED, postings.FRIENDLY, postings.NO_SPONSOR, postings.NOT_STATED)
 REFRESH_AFTER = 60 * 60  # seconds before the source list is fetched again
@@ -154,6 +155,7 @@ class Dashboard:
                     "f1": verdict["label"],
                     "phrase": verdict["phrase"],
                     "status": tracked.get("status", ""),
+                    "no_reply": self._no_reply(tracked),
                     "manual": manual,
                     "availability": self._availability(id_, manual),
                 })
@@ -178,6 +180,15 @@ class Dashboard:
             "notes": sherpa.labels(listing | {"f1": postings.Verdict("")})[1:],
         }
 
+    @staticmethod
+    def _no_reply(tracked):
+        """Days since applying, or 0 if it's too early to flag or not waiting."""
+        if tracked.get("status") != "applied":
+            return 0
+        # Entries saved before "applied" existed only have the day they were added.
+        days = int(time.time() - tracked.get("applied", tracked["added"])) // 86400
+        return days if days >= NO_REPLY_DAYS else 0
+
     def _availability(self, id_, manual):
         if manual or id_ in self.matches:
             return ""
@@ -197,6 +208,8 @@ class Dashboard:
             if not status:
                 applications.pop(id_, None)
             elif entry:
+                if status == "applied" != entry["status"]:
+                    entry["applied"] = int(time.time())
                 entry["status"] = status
             elif id_ in self.matches:
                 # Keep the details, because the source may delete the listing.

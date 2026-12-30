@@ -76,6 +76,9 @@ Shows every open match, newest first, and tracks your applications as saved,
 applied, interviewing, rejected or skipped. Use "Add application" for ones Sherpa
 didn't find. It runs only on your computer and doesn't affect the daily email.
 
+An application still marked applied after 21 days shows "No reply in 21 days", and
+the No reply tab lists them all. Sherpa counts from the day you marked it applied.
+
 The first start reads every posting for its F-1 label, which takes a few minutes.
 Labels appear as they're found and are saved. Postings that couldn't be read are
 tried again after a day, or when you click Refresh. Listings closed to F-1 students

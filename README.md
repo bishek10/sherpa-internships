@@ -32,10 +32,11 @@ On December 27, 2026:
 2. `postings.py` reads each new match's posting and labels it. If it finds a rule,
    it quotes the phrase so you can check it yourself.
 3. New matches arrive in one email a day.
-4. `dashboard.py` shows every open match and tracks where each application stands.
+4. `dashboard.py` shows every open match, tracks where each application stands and
+   flags ones with no reply after 3 weeks.
 
 Built with Python's standard library and plain HTML, CSS and JavaScript, so there are
-no packages to install. It has 71 tests, and none need the network.
+no packages to install. It has 73 tests, and none need the network.
 
 ## Quick start
 

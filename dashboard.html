@@ -46,6 +46,7 @@
   td:nth-child(3), td:nth-child(5), td:nth-child(6) { white-space: nowrap; }
   .company { font-weight: 600; }
   .sub { color: var(--muted); font-size: 13px; }
+  .sub.warn { color: var(--warn); }
   .f1 { max-width: 330px; }
   .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
   a { color: var(--accent); }
@@ -148,7 +149,8 @@ function searchMatches(row) {
   const text = `${row.company} ${row.title} ${row.location}`.toLowerCase();
   return $("search").value.toLowerCase().split(/\s+/).every(word => text.includes(word));
 }
-const statusMatches = (row, name) => name === "all" || (row.status || "untracked") === name;
+const statusMatches = (row, name) => name === "all"
+  || (name === "no reply" ? row.no_reply > 0 : (row.status || "untracked") === name);
 
 function drawRow(row) {
   const tr = document.createElement("tr");
@@ -182,7 +184,8 @@ function drawRow(row) {
     }
     send("/api/status", {id: row.id, status: value}).catch(showError);
   };
-  cell(select);
+  cell(select, ...(row.no_reply
+    ? [make("div", `No reply in ${row.no_reply} days`, "sub warn")] : []));
 
   const last = cell();
   if (/^https?:\/\//i.test(row.url)) {
@@ -207,7 +210,7 @@ function drawRow(row) {
 function draw() {
   if (!data) return;
   const found = data.listings.filter(row => f1Matches(row) && searchMatches(row));
-  $("tabs").replaceChildren(...["all", "untracked", ...STATUSES].map(name => {
+  $("tabs").replaceChildren(...["all", "untracked", ...STATUSES, "no reply"].map(name => {
     const count = found.filter(row => statusMatches(row, name)).length;
     const text = name === "untracked" ? "Not tracked" : capital(name);
     const button = make("button", `${text} ${count}`);

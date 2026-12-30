@@ -130,6 +130,27 @@ class TrackerTests(DashboardCase):
         self.assertEqual(self.rows()["a"]["status"], "")
         self.assertEqual(self.board.applications(), {})
 
+    def test_flags_applications_with_no_reply(self):
+        self.board.refresh()
+        day = 86400
+        with mock.patch("dashboard.time.time", return_value=0):
+            self.board.set_status("a", "saved")
+        with mock.patch("dashboard.time.time", return_value=10 * day):
+            self.board.set_status("a", "applied")  # the wait starts here
+        for now, status, expected in ((30, "applied", 0), (31, "applied", 21),
+                                      (40, "applied", 30), (40, "interviewing", 0),
+                                      (40, "applied", 0)):
+            with self.subTest(now=now, status=status), \
+                    mock.patch("dashboard.time.time", return_value=now * day):
+                self.board.set_status("a", status)
+                self.assertEqual(self.rows()["a"]["no_reply"], expected)
+
+    def test_no_reply_counts_from_added_for_older_entries(self):
+        with mock.patch("dashboard.time.time", return_value=0):
+            self.board.add(FORM)
+        with mock.patch("dashboard.time.time", return_value=25 * 86400):
+            self.assertEqual([row["no_reply"] for row in self.rows().values()], [25])
+
     def test_bad_status_or_listing(self):
         self.board.refresh()
         for id_, status in (("a", "hired"), ("missing", "saved")):
